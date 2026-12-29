@@ -12,7 +12,7 @@ from datetime import date, datetime
 from pathlib import Path
 from bilan import evaluer, references
 from classement import classer
-from commun import ATTENTE, RACINE, config, enregistrer, normaliser
+from commun import ATTENTE, RACINE, config, enregistrer, normaliser, securiser_cellule
 from extraction import extraire_champs, valider_ligne
 from revisions import historique
 
@@ -50,7 +50,10 @@ def lire_contenu(path, secours, langue):
     """Transcription prioritaire si elle est fournie, sinon lecture locale."""
     suffixe = path.suffix
     if suffixe == ".txt":
-        return path.read_bytes().decode("utf-8-sig"), "TXT", []
+        try:
+            return path.read_bytes().decode("utf-8-sig"), "TXT", []
+        except UnicodeDecodeError as exc:
+            raise ValueError("Le fichier TXT doit être encodé en UTF-8") from exc
     if secours.strip():
         return secours, "Transcription fournie", []
     notes = []
@@ -85,11 +88,6 @@ def contexte(fiche):
     ecartees = [i for i,l in enumerate(lignes) if normaliser(l).startswith(CIBLES)]
     copie = "\n".join(l for i,l in enumerate(lignes) if i not in ecartees)
     return ecartees, classer(copie, REGLES) if ecartees else fiche["decision"]
-
-
-def securiser_cellule(v):
-    texte = "" if v is None else str(v)
-    return "'"+texte if texte.lstrip().startswith(("=","+","-","@")) else texte
 
 
 class Atelier:

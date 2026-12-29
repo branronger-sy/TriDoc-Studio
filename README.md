@@ -54,14 +54,20 @@ Arrêter le Studio ou ouvrir un deuxième terminal dans le même dossier. Sous W
 ```sh
 python3 verifier.py tout
 python3 tests_studio.py
+python3 tests_ml.py
+python3 ml_classifieur.py demo
 python3 app.py demo
 ```
 
 | Commande | Résultat attendu |
 | --- | --- |
 | `verifier.py tout` | 12 tests et contrôles d’intégration, puis `OK \| tout`. Détails dans `exports/tests_tout.csv`. |
-| `tests_studio.py` | 8 tests, puis `OK`. Le test du serveur utilise un port local temporaire sur `127.0.0.1`. |
-| `app.py demo` | Ouvrir `exports/demo/rapport.html` dans le navigateur pour consulter le rapport généré. |
+| `tests_studio.py` | 9 tests, puis `OK`. Le test du serveur utilise un port local temporaire sur `127.0.0.1`. |
+| `tests_ml.py` | 5 tests unitaires du classifieur Naive Bayes (lissage de Laplace, seuil, LOOCV). |
+| `ml_classifieur.py demo` | Tableau comparatif entre mots-clés (Exigence 3) et Naive Bayes (LOOCV). Option `--seuil 0.7` pour renvoyer les prédictions peu sûres en « à vérifier ». |
+| `app.py demo` | Ouvrir `exports/demo/rapport.html` dans le navigateur pour consulter le rapport généré (avec le tableau comparatif ML). |
+
+> Astuce Windows : si `py` et `python` ouvrent le Microsoft Store mais que `uv` est installé, remplacer `python3` par `uv run --no-project python`.
 
 Le [guide de la ligne de commande](GUIDE-CLI.md) détaille les corrections et le mode OCR. Les rapports générés dans `exports/` restent sur chaque machine.
 

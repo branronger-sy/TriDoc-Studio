@@ -31,3 +31,21 @@ La consigne de classement par mots-clés reste la règle initiale. La variante �
 D017 passe d’une égalité à Convocation avec 3 points. D023 ne reçoit plus les 3 points liés à l’attestation demandée. Le relevé obtient 2 points, sous le seuil de 3. La simulation demande donc une lecture humaine au lieu de proposer une mauvaise catégorie. D021 et D025 restent à vérifier. Les 3 dossiers concernés par la vérification ne sont donc plus exactement les mêmes.
 
 Cette variante a été conçue après observation du lot. Il s’agit d’un résultat exploratoire sur ces transcriptions, sans preuve de généralisation à des fichiers indépendants. Une demande de pièce formulée autrement ou couvrant plusieurs lignes pourrait échapper à la règle. Une ligne écartée pourrait aussi contenir un indice utile. Le bouton de vérification enregistre la décision humaine séparément des deux méthodes. Les formules, la matrice initiale et les exports d’erreurs reposent sur les prédictions d’origine.
+
+## Baseline Machine Learning · Naive Bayes multinomial (LOOCV)
+
+Pour répondre à la mention « modèles de machine learning » de la description du sujet tout en conservant le classement par mots-clés exigé (Exigence 3), [ml_classifieur.py](ml_classifieur.py) ajoute un classifieur probabiliste **Naive Bayes multinomial** avec lissage de Laplace (`alpha=1.0`), écrit uniquement avec la bibliothèque standard Python.
+
+Chaque document est évalué en validation croisée **Leave-One-Out (LOOCV)** : pour prédire le document `i`, le modèle est entraîné uniquement sur les 29 autres documents (aucune fuite de données).
+
+| Méthode sur les 30 transcriptions | Justes | Erreurs | À vérifier | Couverture | Exactitude des classés | Part correcte |
+|---|---:|---:|---:|---:|---:|---:|
+| Mots-clés (Exigence 3) | 26 | D023 | D017, D021, D025 | 90,0 % (27/30) | 96,3 % (26/27) | 86,7 % (26/30) |
+| Naive Bayes (LOOCV, `alpha=1.0`, sans seuil) | 29 | D023 | aucune | 100,0 % (30/30) | 96,7 % (29/30) | 96,7 % (29/30) |
+| Naive Bayes (LOOCV, `alpha=1.0`, `--seuil 0.7`) | 29 | aucune | D023 | 96,7 % (29/30) | 100,0 % (29/29) | 96,7 % (29/30) |
+
+- **D017** (égalité 3–3 par mots-clés) : classé `Convocation` avec 86,9 % de confiance.
+- **D021** et **D025** (score 1 < seuil par mots-clés) : classés `Convocation` (99,9 %) et `Attestation` (99,3 %).
+- **D023** (seule erreur commune) : prédit `Attestation` à seulement **65,5 %** (`Relevé` à 33,4 %), à cause de l’attestation demandée en pièce jointe. Avec `--seuil 0.7`, il repasse automatiquement en « à vérifier ».
+
+Ces scores restent exploratoires sur un lot de **30 documents fictifs** et ne prouvent pas la performance sur des scans réels variés. Les décisions initiales de TriDoc et l’interface Studio continuent d’utiliser les mots-clés pondérés conformément à l’Exigence 3.

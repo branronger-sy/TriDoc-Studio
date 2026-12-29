@@ -5,21 +5,48 @@ import json
 from html import escape
 from pathlib import Path
 
-from commun import RACINE, ATTENTE, config, enregistrer
+from commun import RACINE, ATTENTE, config, enregistrer, securiser_cellule
 from lecture import importer_lot, lire_document
 from classement import classer
 from revisions import historique, vue_courante, corriger
 from bilan import evaluer, references
+from ml_classifieur import comparer_methodes, formater_taux
 
 
 def ecrire_csv(path, cles, lignes):
     with path.open("w", encoding="utf-8-sig", newline="") as fichier:
         writer = csv.DictWriter(fichier, fieldnames=cles)
         writer.writeheader()
-        writer.writerows(lignes)
+        for ligne in lignes:
+            writer.writerow({k: securiser_cellule(ligne.get(k)) for k in cles})
 
 
-def afficher(b, fiches, journal, lieu, titre):
+def bloc_comparaison_ml(bilan_regles, bilan_ml):
+    """Tableau comparatif HTML entre règles par mots-clés et Naive Bayes (LOOCV)."""
+    h = lambda v: escape(str(v))
+    lignes = []
+    for nom, b in [("Mots-clés (Exigence 3)", bilan_regles), (bilan_ml["methode"], bilan_ml)]:
+        ind = b["indicateurs"]
+        errs = ", ".join(b["erreurs"]) or "aucune"
+        atts = ", ".join(b["attentes"]) or "aucune"
+        lignes.append(
+            f"<tr><th>{h(nom)}</th><td>{b['justes']}/{b['total']}</td>"
+            f"<td>{h(formater_taux(ind['couverture']))}</td>"
+            f"<td>{h(formater_taux(ind['exactitude']))}</td>"
+            f"<td>{h(formater_taux(ind['part_correcte']))}</td>"
+            f"<td>{h(errs)}</td><td>{h(atts)}</td></tr>"
+        )
+    return (
+        "<article class=\"ml\"><h2>Comparaison Machine Learning · Naive Bayes (LOOCV)</h2>"
+        "<p><small>Évaluation exploratoire sans fuite de données (chaque document est prédit hors apprentissage). "
+        "Les décisions initiales ci-dessus restent produites par les mots-clés (Exigence 3).</small></p>"
+        "<table><thead><tr><th>Méthode</th><th>Justes</th><th>Couverture</th><th>Exactitude</th>"
+        "<th>Part juste</th><th>Erreurs</th><th>À vérifier</th></tr></thead>"
+        f"<tbody>{''.join(lignes)}</tbody></table></article>"
+    )
+
+
+def afficher(b, fiches, journal, lieu, titre, bloc_ml=""):
     """Rapport autonome. Les chaînes des documents sont échappées pour l'affichage."""
     h = lambda v: escape(str(v if v is not None else "introuvable"))
     categories = [*b["matrice"], ATTENTE]
@@ -64,7 +91,7 @@ def afficher(b, fiches, journal, lieu, titre):
         classes=b["classes"],justes=b["justes"],nb_erreurs=len(b["erreurs"]),
         anomalies=h(", ".join(b["anomalies"]) or "aucune"),cartes="".join(cartes),
         barres="".join(barres),entetes=entetes,table="".join(table),options=options,
-        dossiers="".join(liste))
+        bloc_ml=bloc_ml,dossiers="".join(liste))
     (lieu/"rapport.html").write_text(html, encoding="utf-8")
 
 
@@ -107,7 +134,20 @@ def lancer(args):
     for nom,ids in [("fiches",rows),("erreurs",b["erreurs"]),("a_verifier",b["attentes"])]:
         ecrire_csv(sortie/(nom+".csv"),entetes,[rows[i] for i in ids])
     ecrire_csv(sortie/"historique.csv",["id","date","champ","ancienne","nouvelle","motif"],journal)
-    afficher(b,fiches,journal,sortie,mode)
+    bloc_ml=""
+    if args.lot=="demo" and not args.ocr:
+        bilan_regles, bilan_ml = comparer_methodes(args.lot, alpha=1.0, seuil_confiance=0.0)
+        ecrire_csv(
+            sortie/"comparaison_ml.csv",
+            ["id","reference","prediction_ml","motif_ml","confiance_ml"],
+            [
+                dict(id=p["id"],reference=p["reference"],prediction_ml=p["prediction"],
+                     motif_ml=p["motif"],confiance_ml=p["confiance"])
+                for p in bilan_ml["predictions"]
+            ],
+        )
+        bloc_ml = bloc_comparaison_ml(bilan_regles, bilan_ml)
+    afficher(b,fiches,journal,sortie,mode,bloc_ml=bloc_ml)
     print("Rapport à ouvrir dans le navigateur :",sortie/"rapport.html")
 
 

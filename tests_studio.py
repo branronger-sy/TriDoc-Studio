@@ -92,6 +92,10 @@ class Parcours(unittest.TestCase):
             self.changer(self.perso())
         self.assertTrue(self.a.source("perso","P001").is_file())
 
+    def test_09_txt_non_utf8(self):
+        with self.assertRaisesRegex(ValueError,"UTF-8"):
+            self.ajouter("latin1.txt",b"Relev\xe9 de notes")
+
     def test_06_image_et_secours(self):
         self.ajouter("scan.png",(self.root/"data/demo/D001.png").read_bytes(),secours="Relevé de notes")
         self.assertEqual(self.perso()["source"],"Transcription fournie")
@@ -122,8 +126,9 @@ class Parcours(unittest.TestCase):
             self.assertEqual(json.loads(appel('/api/lot?lot=perso'))["docs"],[])
             o=dict(nom="d.txt",provenance="Tests",date="2026-01-01",contenu=base64.b64encode(b"Convocation").decode())
             self.assertEqual(json.loads(appel('/api/import',o))['id'],"P001")
-            with self.assertRaises(HTTPError):
+            with self.assertRaises(HTTPError) as ctx:
                 appel('/api/import',o)
+            ctx.exception.close()
             self.assertIn(b'Doublon',appel('/api/export?lot=perso&choix=rejets'))
             v=json.loads(appel('/api/lot?lot=perso'))['docs'][0]
             appel('/api/action',dict(lot="perso",id="P001",version=v["version"],action="verifier",valeurs=v["actuel"]))

@@ -13,7 +13,7 @@ def valider_ligne(ligne, ids):
     if not ligne.get("id", None):
         return "ID manquant"
     elif ligne["id"] in ids:
-        return "ID en Double"
+        return "ID en double"
     elif not ligne.get("provenance"):
         return "Provenance manquante"
     elif not ligne.get("date_reception"):
@@ -51,6 +51,6 @@ def extraire_champs(texte_brut):
                     champs[cle]=valeur
     for cle,valeur in champs.items():
         if valeur is None:
-            alertes.append(f"Champs manquant : {cle}")
+            alertes.append(f"Champ manquant : {cle}")
     return (champs,alertes)
         

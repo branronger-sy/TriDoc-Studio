@@ -29,3 +29,9 @@ def enregistrer(path, objet):
     temporaire = path.with_suffix(".tmp")
     temporaire.write_text(json.dumps(objet, indent=2, ensure_ascii=False), encoding="utf-8")
     temporaire.replace(path)
+
+
+def securiser_cellule(valeur):
+    """Évite l'interprétation de formules lors de l'ouverture d'un CSV dans un tableur."""
+    texte = "" if valeur is None else str(valeur)
+    return "'" + texte if texte.lstrip().startswith(("=", "+", "-", "@")) else texte

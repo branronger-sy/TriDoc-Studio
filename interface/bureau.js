@@ -257,22 +257,50 @@ function exportsModal(){
  const ops=[['fiches','Toutes les fiches','Décisions initiales, valeurs actuelles et état de vérification'],['ouverts','Vérifications restantes','Fiches non vérifiées par un humain'],['attentes','À vérifier initialement','Égalités, scores faibles ou documents vides'],['erreurs','Erreurs de classement','Écarts avec une référence connue'],['journal','Historique','Corrections, vérifications et réouvertures'],['rejets','Rejets','Imports refusés et motifs']];
  modal('Exporter en CSV',`<p class="muted">Lot actif · ${lotTitles[lot]}</p>`+ops.map(([k,t,d])=>`<a class="export" href="/api/export?lot=${lot}&choix=${k}" download><div>${t}<small>${d}</small></div>${icon('download')}</a>`).join(''))
 }
-let files=[],paste=false,working=false;
+let files=[],paste=false,working=false,previewUrl='',dragDepth=0;
+function clearPreview(){if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=''}}
+function renderPreview(){
+ const box=$('#importPreview');if(!box)return;
+ clearPreview();
+ if(files.length===1&&/\.(png|jpe?g)$/i.test(files[0].name)){
+  previewUrl=URL.createObjectURL(files[0]);
+  box.innerHTML=`<img src="${previewUrl}" alt="Aperçu du document sélectionné"><span>${html(files[0].name)} · ${(files[0].size/1024).toFixed(0)} Ko</span>`;
+  box.hidden=false
+ }else{box.innerHTML='';box.hidden=true}
+}
+function imageFromClipboard(dt){
+ const out=[];
+ for(const item of (dt?.items||[])){
+  if(item.kind==='file'&&/^image\/(png|jpeg)$/i.test(item.type)){
+   const blob=item.getAsFile();if(!blob)continue;
+   const ext=item.type==='image/jpeg'?'.jpg':'.png';
+   const stamp=new Date().toISOString().replace(/[-:T]/g,'').slice(0,14);
+   out.push(new File([blob],blob.name&&/\.(png|jpe?g)$/i.test(blob.name)?blob.name:`capture-${stamp}${ext}`,{type:item.type}))
+  }
+ }
+ if(!out.length){
+  for(const f of (dt?.files||[])){if(/\.(png|jpe?g|pdf|txt)$/i.test(f.name))out.push(f)}
+ }
+ return out
+}
 function selectFiles(list){
  files=Array.from(list);paste=false;
- $('#dropTitle').textContent=files.length===1?files[0].name:(files.length?files.length+' fichiers sélectionnés':'Choisir ou déposer des fichiers');
+ if(!$('#dropTitle'))return;
+ $('#dropTitle').textContent=files.length===1?files[0].name:(files.length?files.length+' fichiers sélectionnés':'Choisir, déposer ou coller un fichier (Ctrl+V)');
  $('#fallback').hidden=files.length>1||/\.txt$/i.test(files[0]?.name||'');
- $('#fail').textContent=''
+ $('#fail').textContent='';
+ renderPreview()
 }
 function importModal(list=[],typed=false){
  if(!s||working||!safe())return;
- paste=typed;files=[];dirty=false;
+ paste=typed;files=[];dirty=false;clearPreview();
  modal('Importer des documents',`<p class="muted">Destination · <b>Mes documents</b>. Fichiers conservés localement.</p>
  <div class="segment"><button data-a="files" class="${paste?'':'sel'}">Fichiers</button><button data-a="paste" class="${paste?'sel':''}">Coller du texte</button></div>
  <form class="forms" id="formImport">
  ${paste?`<label>Texte de la transcription<textarea rows="8" name="raw" placeholder="Nom et prénom, filière, contenu du document…"></textarea></label><button class="link" data-a="sample" type="button">Insérer un exemple fictif</button>`:
  `<input type="file" hidden multiple accept=".txt,.png,.jpg,.jpeg,.pdf" id="upload">
- <button id="drop" class="drop" type="button" data-a="choose">${icon('upload',29)}<b id="dropTitle">Choisir ou déposer des fichiers</b><small>TXT, PDF, PNG ou JPG · 8 Mo par fichier</small></button>
+ <button id="drop" class="drop" type="button" data-a="choose">${icon('upload',29)}<b id="dropTitle">Choisir, déposer ou coller un fichier (Ctrl+V)</b><small>TXT, PDF, PNG ou JPG · 8 Mo · Glisser-déposer ou coller une image</small></button>
+ <div id="importPreview" class="import-preview" hidden></div>
  <p class="muted small">${s.langue?'Tesseract détecté · '+html(s.langue):'OCR absent · joindre une transcription pour les scans.'} ${s.pdf?'Texte PDF disponible.':'Lecture de texte PDF indisponible.'}</p>
  <label id="fallback">Transcription facultative · prioritaire pour un seul scan ou PDF<textarea rows="3" name="secours" placeholder="Collez le texte si le document est difficile à lire."></textarea></label>`}
  <div class="formgrid"><label>Provenance<input name="provenance" maxlength="100" required value="Import local"></label><label>Date de réception<input type="date" name="date" required value="${s.jour}"></label></div>
@@ -358,9 +386,24 @@ async function command(a){
  }
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)command(b.dataset.a).catch(e=>toast(e.message))});
-document.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();$('.drop,.empty')?.classList.add('drag')}});
-document.addEventListener('dragleave',()=>$('.drop,.empty')?.classList.remove('drag'));
-document.addEventListener('drop',e=>{if(e.dataTransfer.files.length){e.preventDefault();if(!working)importModal(e.dataTransfer.files)}});
+function clearDrag(){dragDepth=0;document.body.classList.remove('dragging');$('.drop,.empty')?.classList.remove('drag')}
+function acceptIncomingFiles(list,toastMsg){
+ if(!list.length||working)return;
+ if($('#modal').open&&!paste&&$('#dropTitle')){selectFiles(list)}else{importModal(list,false)}
+ if(toastMsg)toast(toastMsg)
+}
+document.addEventListener('dragenter',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();dragDepth++;document.body.classList.add('dragging');$('.drop,.empty')?.classList.add('drag')}});
+document.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+document.addEventListener('dragleave',e=>{if(!dragDepth)return;dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)clearDrag()});
+document.addEventListener('drop',e=>{const dropped=e.dataTransfer?.files;clearDrag();if(dropped?.length){e.preventDefault();acceptIncomingFiles(dropped)}});
+document.addEventListener('paste',e=>{
+ if(working||!s)return;
+ const picked=imageFromClipboard(e.clipboardData);
+ if(!picked.length)return;
+ e.preventDefault();
+ acceptIncomingFiles(picked,picked.length===1?'Image collée depuis le presse-papiers':'Images collées depuis le presse-papiers')
+});
+$('#modal').addEventListener('close',clearPreview);
 $('#modal').oncancel=e=>{if(working)e.preventDefault()};
 $('#lot').onchange=async e=>{if(working||!safe()){e.target.value=lot;return}lot=e.target.value;term='';view='desk';filter='tous';await load()};
 $('#folder').innerHTML=icon('folder',19);
